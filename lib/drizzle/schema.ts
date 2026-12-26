@@ -7,6 +7,7 @@ import {
   pgEnum,
   pgSchema,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -24,10 +25,14 @@ export const neonAuthUsers = neonAuth.table('user', {
   id: uuid('id').primaryKey(),
   name: text('name').notNull(),
   email: text('email').notNull(),
-  emailVerified: boolean('email_verified').notNull(),
+  emailVerified: boolean('emailVerified').notNull(),
   image: text('image'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('createdAt', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updatedAt', { withTimezone: true }).notNull(),
+  role: text('role'),
+  banned: boolean('banned'),
+  banReason: text('banReason'),
+  banExpires: timestamp('banExpires', { withTimezone: true }),
 });
 
 // Application tables (schema: public)
@@ -44,7 +49,7 @@ export const projects = pgTable(
       .notNull(),
     createdBy: uuid('created_by')
       .notNull()
-      .references(() => neonAuthUsers.id, { onDelete: 'restrict' }),
+      .references(() => neonAuthUsers.id, { onDelete: 'cascade' }),
     updatedBy: uuid('updated_by').references(() => neonAuthUsers.id, {
       onDelete: 'set null',
     }),
@@ -82,9 +87,6 @@ export const task = pgTable(
     priority: taskPriorityEnum('priority').default('Medium').notNull(),
     status: taskStatusEnum('status').default('To Do').notNull(),
     dueDate: date('due_date'),
-    assignee: bigint('assignee', { mode: 'number' }).references(() => projectMembers.id, {
-      onDelete: 'set null',
-    }),
     projectId: bigint('project_id', { mode: 'number' })
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
@@ -97,8 +99,24 @@ export const task = pgTable(
   },
   (table) => [
     index('task_project_id_idx').on(table.projectId),
-    index('task_assignee_idx').on(table.assignee),
     index('task_project_status_idx').on(table.projectId, table.status),
+  ],
+);
+
+export const taskAssignees = pgTable(
+  'task_assignees',
+  {
+    taskId: bigint('task_id', { mode: 'number' })
+      .notNull()
+      .references(() => task.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => neonAuthUsers.id, { onDelete: 'cascade' }),
+    assignedAt: timestamp('assigned_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.taskId, table.userId] }),
+    index('task_assignees_user_id_idx').on(table.userId),
   ],
 );
 
@@ -122,7 +140,7 @@ export const taskLog = pgTable(
 );
 
 export const relations = defineRelations(
-  { neonAuthUsers, projects, projectMembers, task, taskLog },
+  { neonAuthUsers, projects, projectMembers, task, taskAssignees, taskLog },
   (r) => ({
     neonAuthUsers: {
       createdProjects: r.many.projects({
@@ -138,6 +156,10 @@ export const relations = defineRelations(
       memberships: r.many.projectMembers({
         from: r.neonAuthUsers.id,
         to: r.projectMembers.userId,
+      }),
+      assignedTasks: r.many.task({
+        from: r.neonAuthUsers.id.through(r.taskAssignees.userId),
+        to: r.task.id.through(r.taskAssignees.taskId),
       }),
       taskLogs: r.many.taskLog({
         from: r.neonAuthUsers.id,
@@ -176,10 +198,6 @@ export const relations = defineRelations(
         to: r.projects.id,
         optional: false,
       }),
-      assignedTasks: r.many.task({
-        from: r.projectMembers.id,
-        to: r.task.assignee,
-      }),
     },
     task: {
       project: r.one.projects({
@@ -187,13 +205,25 @@ export const relations = defineRelations(
         to: r.projects.id,
         optional: false,
       }),
-      assigneeMember: r.one.projectMembers({
-        from: r.task.assignee,
-        to: r.projectMembers.id,
+      assignees: r.many.neonAuthUsers({
+        from: r.task.id.through(r.taskAssignees.taskId),
+        to: r.neonAuthUsers.id.through(r.taskAssignees.userId),
       }),
       logs: r.many.taskLog({
         from: r.task.id,
         to: r.taskLog.taskId,
+      }),
+    },
+    taskAssignees: {
+      task: r.one.task({
+        from: r.taskAssignees.taskId,
+        to: r.task.id,
+        optional: false,
+      }),
+      user: r.one.neonAuthUsers({
+        from: r.taskAssignees.userId,
+        to: r.neonAuthUsers.id,
+        optional: false,
       }),
     },
     taskLog: {
