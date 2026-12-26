@@ -21,10 +21,40 @@ export const TASK_STATUSES = ["To Do", "In Progress", "Done"] as const;
 export const taskPrioritySchema = z.enum(TASK_PRIORITIES);
 export const taskStatusSchema = z.enum(TASK_STATUSES);
 
-const dueDateSchema = z
+export const ALLOWED_STATUS_TRANSITIONS: Record<
+  (typeof TASK_STATUSES)[number],
+  readonly (typeof TASK_STATUSES)[number][]
+> = {
+  "To Do": ["In Progress"],
+  "In Progress": ["Done"],
+  Done: [],
+};
+
+export function getTodayDateString(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function isAllowedStatusTransition(
+  from: (typeof TASK_STATUSES)[number],
+  to: (typeof TASK_STATUSES)[number],
+): boolean {
+  return ALLOWED_STATUS_TRANSITIONS[from].includes(to);
+}
+
+const requiredDueDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Due date must be YYYY-MM-DD")
-  .nullable()
+  .refine((val) => val >= getTodayDateString(), {
+    message: "Due date cannot be before today",
+  });
+
+const updateDueDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Due date must be YYYY-MM-DD")
   .optional();
 
 export const createTaskSchema = z.object({
@@ -33,12 +63,17 @@ export const createTaskSchema = z.object({
     .trim()
     .min(2, "Task title must be at least 2 characters")
     .max(200, "Task title must be at most 200 characters"),
-  description: z.string().trim().max(2000).nullable().optional(),
+  description: z
+    .string()
+    .trim()
+    .min(1, "Description is required")
+    .max(2000, "Description must be at most 2000 characters"),
   priority: taskPrioritySchema.default("Medium"),
-  status: taskStatusSchema.default("To Do"),
-  dueDate: dueDateSchema,
+  dueDate: requiredDueDateSchema,
   attachments: z.string().trim().max(500).nullable().optional(),
-  assigneeIds: z.array(z.uuid("Invalid assignee user ID")).default([]),
+  assigneeIds: z
+    .array(z.uuid("Invalid assignee user ID"))
+    .min(1, "At least one assignee is required"),
 });
 
 export const updateTaskSchema = z.object({
@@ -48,12 +83,20 @@ export const updateTaskSchema = z.object({
     .min(2, "Task title must be at least 2 characters")
     .max(200, "Task title must be at most 200 characters")
     .optional(),
-  description: z.string().trim().max(2000).nullable().optional(),
+  description: z
+    .string()
+    .trim()
+    .min(1, "Description is required")
+    .max(2000, "Description must be at most 2000 characters")
+    .optional(),
   priority: taskPrioritySchema.optional(),
   status: taskStatusSchema.optional(),
-  dueDate: dueDateSchema,
+  dueDate: updateDueDateSchema,
   attachments: z.string().trim().max(500).nullable().optional(),
-  assigneeIds: z.array(z.uuid("Invalid assignee user ID")).optional(),
+  assigneeIds: z
+    .array(z.uuid("Invalid assignee user ID"))
+    .min(1, "At least one assignee is required")
+    .optional(),
 });
 
 async function assertValidProjectAssignees(
@@ -190,10 +233,10 @@ export async function createTask(
     .values({
       projectId: project.id,
       title: parsed.data.title,
-      description: parsed.data.description || null,
+      description: parsed.data.description,
       priority: parsed.data.priority,
-      status: parsed.data.status,
-      dueDate: parsed.data.dueDate || null,
+      status: "To Do",
+      dueDate: parsed.data.dueDate,
       attachments: parsed.data.attachments || null,
     })
     .returning();
@@ -240,6 +283,23 @@ export async function updateTask(
   }
 
   const data = parsed.data;
+  if (
+    data.dueDate !== undefined &&
+    data.dueDate !== existing.dueDate &&
+    data.dueDate < getTodayDateString()
+  ) {
+    throw new HttpError(400, "Due date cannot be before today", {
+      dueDate: ["Due date cannot be before today"],
+    });
+  }
+  if (data.status !== undefined && data.status !== existing.status) {
+    if (!isAllowedStatusTransition(existing.status, data.status)) {
+      throw new HttpError(
+        400,
+        `Invalid status transition from "${existing.status}" to "${data.status}". Status must progress sequentially: To Do -> In Progress -> Done.`,
+      );
+    }
+  }
   if (data.assigneeIds) {
     await assertValidProjectAssignees(
       project.id,

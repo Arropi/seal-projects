@@ -186,7 +186,6 @@ export function ProjectBoard({
         {visibleColumns.map((column) => (
           <TaskColumn
             key={column.value}
-            status={column.value}
             label={column.label}
             tasks={tasksByStatus[column.value]}
             boardMeta={boardMeta}

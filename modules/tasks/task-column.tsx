@@ -4,7 +4,6 @@ import type { TaskItem } from "@/lib/services/projects";
 import { TaskCard, type BoardContextMeta } from "@/modules/tasks/task-card";
 
 export const TaskColumn = memo(function TaskColumn({
-  status,
   label,
   tasks,
   boardMeta,
@@ -12,7 +11,6 @@ export const TaskColumn = memo(function TaskColumn({
   disabled,
   onStatusChange,
 }: {
-  status: TaskItem["status"];
   label: string;
   tasks: TaskItem[];
   boardMeta: BoardContextMeta;

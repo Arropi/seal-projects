@@ -125,7 +125,6 @@ export function WorkspaceModalProvider({ children }: { children: ReactNode }) {
           projectSlug={active.projectSlug}
           people={active.people}
           task={active.task}
-          defaultStatus={active.defaultStatus}
           storageConfigured={active.storageConfigured}
         />
       ) : null}

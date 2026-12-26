@@ -59,11 +59,18 @@ const ACCEPT_ATTR =
   ".pdf,.png,.jpg,.jpeg,.docx,application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 type Priority = "Low" | "Medium" | "High";
-type Status = "To Do" | "In Progress" | "Done";
 
 function extractFileName(key: string) {
   const last = key.split("/").pop() ?? key;
   return last.replace(/^\d+-[0-9a-f]{8}-/, "");
+}
+
+function getTodayDateString() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 export function TaskDialog({
@@ -72,7 +79,6 @@ export function TaskDialog({
   projectSlug,
   people,
   task,
-  defaultStatus = "To Do",
   storageConfigured,
 }: {
   open: boolean;
@@ -80,15 +86,15 @@ export function TaskDialog({
   projectSlug: string;
   people: ProjectPerson[];
   task: TaskItem | null;
-  defaultStatus?: Status;
   storageConfigured: boolean;
 }) {
+  const today = getTodayDateString();
   const [title, setTitle] = useState(task?.title ?? "");
   const [description, setDescription] = useState(task?.description ?? "");
   const [priority, setPriority] = useState<Priority>(
     task?.priority ?? "Medium",
   );
-  const [dueDate, setDueDate] = useState(task?.dueDate ?? "");
+  const [dueDate, setDueDate] = useState(task?.dueDate ?? today);
   const [assigneeIds, setAssigneeIds] = useState<string[]>(
     task?.assignees.map((a) => a.id) ?? [],
   );
@@ -173,11 +179,16 @@ export function TaskDialog({
     event.preventDefault();
     setFormError(null);
 
+    if (assigneeIds.length === 0) {
+      setFormError("Please select at least one assignee.");
+      return;
+    }
+
     const basePayload = {
       title,
-      description: description.trim() || null,
+      description: description.trim(),
       priority,
-      dueDate: dueDate || null,
+      dueDate,
       attachments: attachmentKey,
       assigneeIds,
     };
@@ -185,10 +196,7 @@ export function TaskDialog({
     startTransition(async () => {
       const result = task
         ? await updateTaskAction(task.id, basePayload)
-        : await createTaskAction(projectSlug, {
-            ...basePayload,
-            status: defaultStatus,
-          });
+        : await createTaskAction(projectSlug, basePayload);
 
       if (!result.ok) {
         const firstFieldError = result.fieldErrors
@@ -251,7 +259,8 @@ export function TaskDialog({
                 id="task-description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Optional notes or acceptance criteria..."
+                placeholder="Describe the task requirements or acceptance criteria..."
+                required
                 maxLength={2000}
               />
             </Field>
@@ -281,8 +290,10 @@ export function TaskDialog({
                 <Input
                   id="task-due-date"
                   type="date"
+                  min={today}
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
+                  required
                 />
               </Field>
             </div>

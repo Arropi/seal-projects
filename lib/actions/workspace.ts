@@ -124,10 +124,9 @@ export async function createTaskAction(
   slug: string,
   input: {
     title: string;
-    description?: string | null;
+    description: string;
     priority: "Low" | "Medium" | "High";
-    status: "To Do" | "In Progress" | "Done";
-    dueDate?: string | null;
+    dueDate: string;
     attachments?: string | null;
     assigneeIds: string[];
   },
