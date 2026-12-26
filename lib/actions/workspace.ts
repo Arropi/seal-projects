@@ -29,32 +29,38 @@ function toActionError(error: unknown): Extract<ActionResult, { ok: false }> {
   return { ok: false, error: "Something went wrong. Please try again." };
 }
 
-export async function createProjectAction(input: {
-  name: string;
-}): Promise<ActionResult<{ slug: string }>> {
-  try {
-    const user = await requireUser();
-    const created = await createProject(input, user);
-    revalidatePath("/dashboard");
-    return { ok: true, data: { slug: created.slug } };
-  } catch (error) {
-    return toActionError(error);
-  }
-}
+export type ProjectFormState = {
+  ok: boolean;
+  error: string | null;
+};
 
-export async function updateProjectAction(
-  slug: string,
-  input: { name: string },
-): Promise<ActionResult<{ slug: string }>> {
+export async function saveProjectFormAction(
+  _prevState: ProjectFormState,
+  formData: FormData,
+): Promise<ProjectFormState> {
+  const name = String(formData.get("name") ?? "");
+  const slug = String(formData.get("slug") ?? "").trim();
+
   try {
     const user = await requireUser();
-    const updated = await updateProject(slug, input, user);
-    revalidatePath("/dashboard");
-    revalidatePath(`/dashboard/${slug}`);
-    if (updated.slug !== slug) revalidatePath(`/dashboard/${updated.slug}`);
-    return { ok: true, data: { slug: updated.slug } };
+
+    if (slug) {
+      const updated = await updateProject(slug, { name }, user);
+      revalidatePath("/dashboard");
+      revalidatePath(`/dashboard/${slug}`);
+      if (updated.slug !== slug) revalidatePath(`/dashboard/${updated.slug}`);
+    } else {
+      await createProject({ name }, user);
+      revalidatePath("/dashboard");
+    }
+
+    return { ok: true, error: null };
   } catch (error) {
-    return toActionError(error);
+    const err = toActionError(error);
+    return {
+      ok: false,
+      error: err.fieldErrors?.name?.[0] ?? err.error,
+    };
   }
 }
 

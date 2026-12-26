@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,8 +13,8 @@ import {
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
-  createProjectAction,
-  updateProjectAction,
+  saveProjectFormAction,
+  type ProjectFormState,
 } from "@/lib/actions/workspace";
 import type { ProjectSummary } from "@/lib/services/projects";
 
@@ -27,27 +27,16 @@ export function ProjectFormDialog({
   onOpenChange: (open: boolean) => void;
   project: ProjectSummary | null;
 }) {
-  const [name, setName] = useState(project?.name ?? "");
-  const [formError, setFormError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setFormError(null);
-
-    startTransition(async () => {
-      const result = project
-        ? await updateProjectAction(project.slug, { name })
-        : await createProjectAction({ name });
-
-      if (!result.ok) {
-        setFormError(result.fieldErrors?.name?.[0] ?? result.error);
-        return;
+  const [state, formAction, isPending] = useActionState(
+    async (prevState: ProjectFormState, formData: FormData) => {
+      const result = await saveProjectFormAction(prevState, formData);
+      if (result.ok) {
+        onOpenChange(false);
       }
-
-      onOpenChange(false);
-    });
-  }
+      return result;
+    },
+    { ok: false, error: null },
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -55,26 +44,28 @@ export function ProjectFormDialog({
         <DialogHeader>
           <DialogTitle>{project ? "Edit Project" : "New Project"}</DialogTitle>
           <DialogDescription>
-            {project
-              ? "Update the project name. Its URL slug updates automatically."
-              : "Give your project a clear name. A unique URL slug will be generated automatically."}
+            {project ? "Update the project name." : "Give your project a clear name."}
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <Field data-invalid={!!formError}>
+        <form action={formAction} className="flex flex-col gap-4">
+          {project ? (
+            <input type="hidden" name="slug" value={project.slug} />
+          ) : null}
+
+          <Field data-invalid={!!state.error}>
             <FieldLabel htmlFor="project-name">Project Name</FieldLabel>
             <Input
               id="project-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+              name="name"
+              defaultValue={project?.name ?? ""}
               placeholder="e.g. Website Revamp"
               required
               minLength={2}
               maxLength={100}
               autoFocus
             />
-            {formError ? <FieldError>{formError}</FieldError> : null}
+            {state.error ? <FieldError>{state.error}</FieldError> : null}
           </Field>
 
           <DialogFooter>
