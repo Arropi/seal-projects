@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { ProjectPerson } from "@/lib/services/projects";
+
+const STATUS_ITEMS: Record<string, string> = {
+  all: "All Statuses",
+  "To Do": "To Do",
+  "In Progress": "In Progress",
+  Done: "Done",
+};
 
 export const BoardFilters = memo(function BoardFilters({
   search,
@@ -34,6 +41,17 @@ export const BoardFilters = memo(function BoardFilters({
   onAssigneeChange: (value: string) => void;
   onReset: () => void;
 }) {
+  const assigneeItems = useMemo<Record<string, string>>(() => {
+    const map: Record<string, string> = {
+      all: "All Assignees",
+      unassigned: "Unassigned",
+    };
+    for (const p of people) {
+      map[p.id] = p.name;
+    }
+    return map;
+  }, [people]);
+
   return (
     <div className="flex flex-col gap-3 border border-border bg-card p-3 sm:flex-row sm:items-center">
       <div className="relative flex-1">
@@ -50,6 +68,7 @@ export const BoardFilters = memo(function BoardFilters({
       <div className="flex flex-wrap items-center gap-2">
         <div className="w-40">
           <Select
+            items={STATUS_ITEMS}
             value={statusFilter}
             onValueChange={(v) => onStatusChange(v ?? "all")}
           >
@@ -67,6 +86,7 @@ export const BoardFilters = memo(function BoardFilters({
 
         <div className="w-44">
           <Select
+            items={assigneeItems}
             value={assigneeFilter}
             onValueChange={(v) => onAssigneeChange(v ?? "all")}
           >

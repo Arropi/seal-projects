@@ -1,11 +1,6 @@
-"use client";
-
 import { memo } from "react";
-import { PlusIcon } from "@phosphor-icons/react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import type { TaskItem } from "@/lib/services/projects";
-import { useWorkspaceModal } from "@/modules/layout/workspace-modal-context";
 import { TaskCard, type BoardContextMeta } from "@/modules/tasks/task-card";
 
 export const TaskColumn = memo(function TaskColumn({
@@ -25,18 +20,7 @@ export const TaskColumn = memo(function TaskColumn({
   disabled: boolean;
   onStatusChange: (taskId: number, nextStatus: TaskItem["status"]) => void;
 }) {
-  const setActive = useWorkspaceModal();
-
-  function openAddTask() {
-    setActive({
-      type: "task-form",
-      projectSlug: boardMeta.projectSlug,
-      people: boardMeta.people,
-      task: null,
-      defaultStatus: status,
-      storageConfigured: boardMeta.storageConfigured,
-    });
-  }
+  
 
   return (
     <section
@@ -50,14 +34,6 @@ export const TaskColumn = memo(function TaskColumn({
           </h2>
           <Badge variant="secondary">{tasks.length}</Badge>
         </div>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label={`Add task to ${label}`}
-          onClick={openAddTask}
-        >
-          <PlusIcon />
-        </Button>
       </div>
 
       {tasks.length === 0 ? (
@@ -67,12 +43,6 @@ export const TaskColumn = memo(function TaskColumn({
               ? "No tasks match your filters."
               : `No tasks in ${label}.`}
           </p>
-          {!hasFilters ? (
-            <Button size="xs" variant="outline" onClick={openAddTask}>
-              <PlusIcon />
-              <span>Add Task</span>
-            </Button>
-          ) : null}
         </div>
       ) : (
         <div className="flex flex-col gap-3">

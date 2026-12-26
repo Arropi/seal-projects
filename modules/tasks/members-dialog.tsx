@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useActionState } from "react";
 import { TrashIcon, UserPlusIcon } from "@phosphor-icons/react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -15,10 +15,7 @@ import {
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import {
-  addProjectMemberAction,
-  removeProjectMemberAction,
-} from "@/lib/actions/workspace";
+import { manageProjectMemberAction } from "@/lib/actions/workspace";
 import type { ProjectPerson } from "@/lib/services/projects";
 
 export function MembersDialog({
@@ -34,39 +31,10 @@ export function MembersDialog({
   people: ProjectPerson[];
   canManage: boolean;
 }) {
-  const [members, setMembers] = useState<ProjectPerson[]>(people);
-  const [email, setEmail] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-
-  function handleAddMember(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError(null);
-
-    startTransition(async () => {
-      const result = await addProjectMemberAction(projectSlug, email);
-      if (!result.ok) {
-        setError(result.fieldErrors?.email?.[0] ?? result.error);
-        return;
-      }
-      if (result.data) {
-        setMembers((prev) => [...prev, result.data!]);
-      }
-      setEmail("");
-    });
-  }
-
-  function handleRemoveMember(userId: string) {
-    setError(null);
-    startTransition(async () => {
-      const result = await removeProjectMemberAction(projectSlug, userId);
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      setMembers((prev) => prev.filter((m) => m.id !== userId));
-    });
-  }
+  const [state, formAction, isPending] = useActionState(
+    manageProjectMemberAction,
+    { members: people, error: null },
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -81,15 +49,16 @@ export function MembersDialog({
         </DialogHeader>
 
         {canManage ? (
-          <form onSubmit={handleAddMember} className="flex flex-col gap-3">
-            <Field data-invalid={!!error}>
+          <form action={formAction} className="flex flex-col gap-3">
+            <input type="hidden" name="projectSlug" value={projectSlug} />
+            <input type="hidden" name="intent" value="add" />
+            <Field data-invalid={!!state.error}>
               <FieldLabel htmlFor="member-email">Add Member by Email</FieldLabel>
               <div className="flex gap-2">
                 <Input
                   id="member-email"
+                  name="email"
                   type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
                   placeholder="user@sealproject.dev"
                   required
                 />
@@ -98,7 +67,7 @@ export function MembersDialog({
                   <span>Add</span>
                 </Button>
               </div>
-              {error ? <FieldError>{error}</FieldError> : null}
+              {state.error ? <FieldError>{state.error}</FieldError> : null}
             </Field>
           </form>
         ) : null}
@@ -106,7 +75,7 @@ export function MembersDialog({
         {canManage ? <Separator /> : null}
 
         <div className="flex max-h-64 flex-col gap-2 overflow-y-auto">
-          {members.map((person) => (
+          {state.members.map((person) => (
             <div
               key={person.id}
               className="flex items-center justify-between gap-2 border border-border p-2.5"
@@ -133,17 +102,21 @@ export function MembersDialog({
                   {person.isOwner ? "Owner" : "Member"}
                 </Badge>
                 {canManage && !person.isOwner ? (
-                  <Button
-                    type="button"
-                    size="icon-xs"
-                    variant="ghost"
-                    className="text-destructive hover:text-destructive"
-                    aria-label={`Remove ${person.name}`}
-                    disabled={isPending}
-                    onClick={() => handleRemoveMember(person.id)}
-                  >
-                    <TrashIcon />
-                  </Button>
+                  <form action={formAction}>
+                    <input type="hidden" name="projectSlug" value={projectSlug} />
+                    <input type="hidden" name="intent" value="remove" />
+                    <input type="hidden" name="userId" value={person.id} />
+                    <Button
+                      type="submit"
+                      size="icon-xs"
+                      variant="ghost"
+                      className="text-destructive hover:text-destructive"
+                      aria-label={`Remove ${person.name}`}
+                      disabled={isPending}
+                    >
+                      <TrashIcon />
+                    </Button>
+                  </form>
                 ) : null}
               </div>
             </div>

@@ -36,6 +36,11 @@ import {
 import { deleteUserAction, updateUserRoleAction } from "@/lib/actions/workspace";
 import type { AdminUserItem } from "@/lib/services/users";
 
+const ROLE_ITEMS: Record<string, string> = {
+  user: "Member",
+  admin: "Admin",
+};
+
 export function UsersTable({
   users,
   currentUserId,
@@ -162,6 +167,7 @@ export function UsersTable({
                     <TableCell>
                       <div className="w-32">
                         <Select
+                          items={ROLE_ITEMS}
                           value={user.role}
                           disabled={isSelf || isPending}
                           onValueChange={(next) => {

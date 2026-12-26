@@ -8,6 +8,7 @@ import {
   deleteProject,
   removeProjectMember,
   updateProject,
+  type ProjectPerson,
 } from "@/lib/services/projects";
 import { createTask, deleteTask, updateTask } from "@/lib/services/tasks";
 import { deleteUser, updateUserRole } from "@/lib/services/users";
@@ -20,7 +21,7 @@ export type ActionResult<T = undefined> =
       fieldErrors?: Record<string, string[] | undefined>;
     };
 
-function toActionError(error: unknown): ActionResult<never> {
+function toActionError(error: unknown): Extract<ActionResult, { ok: false }> {
   if (error instanceof HttpError) {
     return { ok: false, error: error.message, fieldErrors: error.fieldErrors };
   }
@@ -70,33 +71,46 @@ export async function deleteProjectAction(
   }
 }
 
-export async function addProjectMemberAction(
-  slug: string,
-  email: string,
-): Promise<ActionResult<Awaited<ReturnType<typeof addProjectMemberByEmail>>>> {
-  try {
-    const user = await requireUser();
-    const member = await addProjectMemberByEmail(slug, { email }, user);
-    revalidatePath(`/dashboard/${slug}`);
-    revalidatePath("/dashboard");
-    return { ok: true, data: member };
-  } catch (error) {
-    return toActionError(error);
-  }
-}
+export type MembersActionState = {
+  members: ProjectPerson[];
+  error: string | null;
+};
 
-export async function removeProjectMemberAction(
-  slug: string,
-  memberUserId: string,
-): Promise<ActionResult> {
+export async function manageProjectMemberAction(
+  prevState: MembersActionState,
+  formData: FormData,
+): Promise<MembersActionState> {
+  const slug = String(formData.get("projectSlug") ?? "");
+  const intent = formData.get("intent");
+
   try {
     const user = await requireUser();
-    await removeProjectMember(slug, memberUserId, user);
+
+    if (intent === "remove") {
+      const userId = String(formData.get("userId") ?? "");
+      await removeProjectMember(slug, userId, user);
+      revalidatePath(`/dashboard/${slug}`);
+      revalidatePath("/dashboard");
+      return {
+        members: prevState.members.filter((m) => m.id !== userId),
+        error: null,
+      };
+    }
+
+    const email = String(formData.get("email") ?? "");
+    const added = await addProjectMemberByEmail(slug, { email }, user);
     revalidatePath(`/dashboard/${slug}`);
     revalidatePath("/dashboard");
-    return { ok: true };
+    return {
+      members: [...prevState.members, added],
+      error: null,
+    };
   } catch (error) {
-    return toActionError(error);
+    const err = toActionError(error);
+    return {
+      members: prevState.members,
+      error: err.fieldErrors?.email?.[0] ?? err.error,
+    };
   }
 }
 
